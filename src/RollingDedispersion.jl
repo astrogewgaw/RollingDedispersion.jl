@@ -54,6 +54,49 @@ end
 
 rolldd!(I′::AbstractMatrix, I::AbstractMatrix; fₕ, Δf, δt, dm) = rolldd!(I′, I, fₕ, Δf, δt, dm)
 
+# In-place kernel for the channels `rows`. Output column `t` reads column
+# `t + ξᵢ`, which lies ahead of `t` and so has not been overwritten yet, unless
+# it wraps around past the end: those reads come from `S`, a copy of the first
+# `K` columns saved before anything was overwritten. Threads own disjoint sets
+# of channels, so they never read what another thread has written.
+function _rolldd_inplace!(I, ξ, S, rows)
+    nt = size(I, 2)
+    @inbounds for t ∈ 1:nt, i ∈ rows
+        s = t + ξ[i]
+        I[i, t] = s ≤ nt ? I[i, s] : S[i, s-nt]
+    end
+end
+
+"""
+    rolldd!(I, fₕ, Δf, δt, dm)
+    rolldd!(I; fₕ, Δf, δt, dm)
+
+Dedisperse the dynamic spectrum `I` in place. Returns `I`.
+
+Needs scratch space of `size(I, 1) × K` elements, where `K` is the largest
+delay in samples (so never more than one copy of `I`).
+"""
+function rolldd!(I::AbstractMatrix, fₕ, Δf, δt, dm)
+    Base.require_one_based_indexing(I)
+    nf, nt = size(I)
+    ξ = delays(nf, nt, fₕ, Δf, δt, dm)
+    K = maximum(ξ; init=0)
+    K == 0 && return I
+    S = I[:, 1:K]
+    n = Threads.nthreads()
+    if n == 1 || length(I) < 1 << 16
+        _rolldd_inplace!(I, ξ, S, 1:nf)
+    else
+        w = cld(nf, n)
+        Threads.@threads :static for k ∈ 1:cld(nf, w)
+            _rolldd_inplace!(I, ξ, S, ((k-1)*w+1):min(k * w, nf))
+        end
+    end
+    I
+end
+
+rolldd!(I::AbstractMatrix; fₕ, Δf, δt, dm) = rolldd!(I, fₕ, Δf, δt, dm)
+
 """
     rolldd(I, fₕ, Δf, δt, dm)
     rolldd(I; fₕ, Δf, δt, dm)

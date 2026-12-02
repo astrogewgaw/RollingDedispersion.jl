@@ -60,6 +60,31 @@ end
         @test rolldd(I, 1500.0, 400.0, 1e-3, dm) == reference(I, 1500.0, 400.0, 1e-3, dm)
     end
 
+    # Sizes ≥ 2¹⁶ elements take the threaded path; small dm gives many chunks,
+    # large dm gives delays comparable to (or wrapping around) the time axis.
+    @testset "In place ($T, $nf×$nt, dm=$dm)" for T ∈ (UInt8, Float32),
+        (nf, nt) ∈ ((7, 13), (64, 1000), (512, 1 << 12), (256, 1 << 14)),
+        dm ∈ (0.0, 0.5, 10.0, 5000.0)
+
+        I = rand(T, nf, nt)
+        expected = reference(I, 1500.0, 400.0, 1e-3, dm)
+        J = copy(I)
+        @test rolldd!(J, 1500.0, 400.0, 1e-3, dm) === J
+        @test J == expected
+        J = copy(I)
+        @test rolldd!(J; fₕ=1500.0, Δf=400.0, δt=1e-3, dm=dm) == expected
+    end
+
+    @testset "In place, simulated FRB" begin
+        open(joinpath(@__DIR__, "data", "frb.fil")) do s
+            seek(s, 360)
+            data = reshape(Array{UInt8}(read(s)), 128, :)
+            p = (498.4375, 200.0, 1.31072e-3, 1000.0)
+            expected = rolldd(data, p...)
+            @test rolldd!(copy(data), p...) == expected
+        end
+    end
+
     @testset "Argument checks" begin
         I = rand(Float32, 8, 16)
         @test_throws DimensionMismatch rolldd!(similar(I, 8, 15), I, 1500.0, 400.0, 1e-3, 10.0)
