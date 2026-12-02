@@ -52,6 +52,19 @@ end
         end
     end
 
+    @testset "Plans" begin
+        I = rand(Float32, 64, 1000)
+        plan = RollPlan(1500.0, 400.0, 64, 1e-3, 10.0)
+        expected = reference(I, 1500.0, 400.0, 1e-3, 10.0)
+        @test rolldd(I, plan) == expected
+        @test rolldd!(similar(I), I, plan) == expected
+        J = copy(I)
+        @test rolldd!(J, plan) === J
+        @test J == expected
+        @test_throws DimensionMismatch rolldd(rand(Float32, 32, 1000), plan)
+        @test_throws DimensionMismatch rolldd!(rand(Float32, 32, 1000), plan)
+    end
+
     @testset "Matches reference ($T, $nf×$nt, dm=$dm)" for T ∈ (UInt8, Float32),
         (nf, nt) ∈ ((7, 13), (64, 1000), (512, 1 << 12)),
         dm ∈ (0.0, 10.0, 5000.0) # 5000 gives delays much larger than nt.

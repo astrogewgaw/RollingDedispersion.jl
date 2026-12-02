@@ -1,18 +1,46 @@
 module RollingDedispersion
 
-export rolldd, rolldd!
+export RollPlan, rolldd, rolldd!
 
 const 𝓓 = 4.1488064239e3
 
 """
-    delays(nf, nt, fₕ, Δf, δt, dm)
+    RollPlan(fₕ, Δf, nf, δt, dm)
 
-Per-channel dispersion delays, in samples, reduced modulo `nt`.
+Precomputed dispersion delays for rolling dedispersion of `nf` channels,
+sampled every `δt` seconds, at DM `dm` (pc cm⁻³).
+
+Channel `c` (`1 ≤ c ≤ nf`) is centred at `fₕ - (c - 1) * Δf / nf` MHz, so `fₕ`
+is the centre of the highest channel and `Δf` is the total bandwidth. Delays are
+measured relative to `fₕ`, rounded to the nearest sample.
 """
-function delays(nf, nt, fₕ, Δf, δt, dm)
+struct RollPlan
+    nf::Int
+    dm::Float64
+    delays::Vector{Int}
+end
+
+function RollPlan(fₕ::Real, Δf::Real, nf::Integer, δt::Real, dm::Real)
     c = 𝓓 * dm / δt
     h = inv(fₕ)^2
-    [mod(round(Int, c * (inv(fₕ - ((i - 1) * Δf / nf))^2 - h)), nt) for i ∈ 1:nf]
+    RollPlan(nf, dm, [round(Int, c * (inv(fₕ - ((i - 1) * Δf / nf))^2 - h)) for i ∈ 1:nf])
+end
+
+Base.show(io::IO, plan::RollPlan) =
+    print(io, "RollPlan(", plan.nf, " channels, DM ", plan.dm, ", delays up to ", maximum(plan.delays; init=0), ")")
+
+"""
+    delays(plan, nt)
+
+Per-channel dispersion delays of `plan`, in samples, reduced modulo `nt`.
+"""
+function delays(plan::RollPlan, nt)
+    [mod(ξ, nt) for ξ ∈ plan.delays]
+end
+
+function checkplan(I, plan::RollPlan)
+    size(I, 1) == plan.nf ||
+        throw(DimensionMismatch("input has $(size(I, 1)) channels, the plan $(plan.nf)"))
 end
 
 # Walk the output column by column: writes are contiguous, and each channel is
@@ -28,18 +56,20 @@ function _rolldd!(I′, I, ξ, cols)
 end
 
 """
+    rolldd!(I′, I, plan::RollPlan)
     rolldd!(I′, I, fₕ, Δf, δt, dm)
     rolldd!(I′, I; fₕ, Δf, δt, dm)
 
 Dedisperse the dynamic spectrum `I` (channels × time, highest frequency first)
 into `I′`, circularly shifting each channel by its dispersion delay. Returns `I′`.
 """
-function rolldd!(I′::AbstractMatrix, I::AbstractMatrix, fₕ, Δf, δt, dm)
+function rolldd!(I′::AbstractMatrix, I::AbstractMatrix, plan::RollPlan)
     size(I′) == size(I) || throw(DimensionMismatch("output size $(size(I′)) ≠ input size $(size(I))"))
     I′ === I && throw(ArgumentError("rolldd! cannot work in place: pass a separate output array"))
     Base.require_one_based_indexing(I′, I)
+    checkplan(I, plan)
     nf, nt = size(I)
-    ξ = delays(nf, nt, fₕ, Δf, δt, dm)
+    ξ = delays(plan, nt)
     n = Threads.nthreads()
     if n == 1 || length(I) < 1 << 16
         _rolldd!(I′, I, ξ, 1:nt)
@@ -52,6 +82,8 @@ function rolldd!(I′::AbstractMatrix, I::AbstractMatrix, fₕ, Δf, δt, dm)
     I′
 end
 
+rolldd!(I′::AbstractMatrix, I::AbstractMatrix, fₕ, Δf, δt, dm) =
+    rolldd!(I′, I, RollPlan(fₕ, Δf, size(I, 1), δt, dm))
 rolldd!(I′::AbstractMatrix, I::AbstractMatrix; fₕ, Δf, δt, dm) = rolldd!(I′, I, fₕ, Δf, δt, dm)
 
 # In-place kernel for the channels `rows`. Output column `t` reads column
@@ -68,6 +100,7 @@ function _rolldd_inplace!(I, ξ, S, rows)
 end
 
 """
+    rolldd!(I, plan::RollPlan)
     rolldd!(I, fₕ, Δf, δt, dm)
     rolldd!(I; fₕ, Δf, δt, dm)
 
@@ -76,10 +109,11 @@ Dedisperse the dynamic spectrum `I` in place. Returns `I`.
 Needs scratch space of `size(I, 1) × K` elements, where `K` is the largest
 delay in samples (so never more than one copy of `I`).
 """
-function rolldd!(I::AbstractMatrix, fₕ, Δf, δt, dm)
+function rolldd!(I::AbstractMatrix, plan::RollPlan)
     Base.require_one_based_indexing(I)
+    checkplan(I, plan)
     nf, nt = size(I)
-    ξ = delays(nf, nt, fₕ, Δf, δt, dm)
+    ξ = delays(plan, nt)
     K = maximum(ξ; init=0)
     K == 0 && return I
     S = I[:, 1:K]
@@ -95,14 +129,17 @@ function rolldd!(I::AbstractMatrix, fₕ, Δf, δt, dm)
     I
 end
 
+rolldd!(I::AbstractMatrix, fₕ, Δf, δt, dm) = rolldd!(I, RollPlan(fₕ, Δf, size(I, 1), δt, dm))
 rolldd!(I::AbstractMatrix; fₕ, Δf, δt, dm) = rolldd!(I, fₕ, Δf, δt, dm)
 
 """
+    rolldd(I, plan::RollPlan)
     rolldd(I, fₕ, Δf, δt, dm)
     rolldd(I; fₕ, Δf, δt, dm)
 
 Out-of-place version of [`rolldd!`](@ref).
 """
+rolldd(I::AbstractMatrix, plan::RollPlan) = rolldd!(similar(I), I, plan)
 rolldd(I::AbstractMatrix, fₕ, Δf, δt, dm) = rolldd!(similar(I), I, fₕ, Δf, δt, dm)
 rolldd(I::AbstractMatrix; fₕ, Δf, δt, dm) = rolldd(I, fₕ, Δf, δt, dm)
 

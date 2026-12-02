@@ -57,6 +57,15 @@ rolldd!(data; fₕ=498.4375, Δf=200.0, δt=1.31072e-3, dm=1000.0)
 ts = vec(sum(Float64, dedispersed; dims=1))
 ```
 
+To dedisperse many dynamic spectra with the same parameters, compute the delays once, in a `RollPlan`, as in the sibling packages:
+
+```julia
+plan = RollPlan(498.4375, 200.0, 128, 1.31072e-3, 1000.0)  # fₕ, Δf, nf, δt, dm
+dedispersed = rolldd(data, plan)
+rolldd!(out, data, plan)
+rolldd!(data, plan)
+```
+
 The in-place version only needs scratch space for as many samples as the largest dispersion delay, rather than a full copy of the data. This is most useful for large dynamic spectra whose dispersion sweep is short compared to their length. When memory is not a concern, writing into a separate array is usually a little faster.
 
 All functions are multithreaded. To use more than one thread, start Julia with, for instance, `julia --threads=auto`.
