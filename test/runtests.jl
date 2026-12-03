@@ -13,43 +13,31 @@ function reference(I, fₕ, Δf, δt, dm)
     I′
 end
 
+# FRB 010724, the Lorimer burst: 2 s of Parkes data around the burst, at a DM
+# of 375 pc cm⁻³. After its SIGPROC header come 2000 spectra of 96 channels of
+# 3 MHz, highest first (centred at 1516.5 MHz), one every millisecond.
+lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*2000+1:end], 96, :)
+
 @testset "RollingDedispersion.jl" begin
-    @testset "Simulated FRB" begin
-        open(joinpath(@__DIR__, "data", "frb.fil")) do s
-            seek(s, 360)
-            data = Array{UInt8}(read(s))
-            data = reshape(data, 128, :)
+    @testset "FRB 010724, the Lorimer burst" begin
+        data = lorimer()
+        fₕ, Δf, δt, dm = 1516.5, 288.0, 1e-3, 375.0
 
-            Δf = 200.0
-            dm = 1000.0
-            fₕ = 498.4375
-            δt = 1.31072e-3
+        dedispersed = rolldd(data; fₕ = fₕ, Δf = Δf, δt = δt, dm = dm)
+        ts = vec(sum(Int, dedispersed; dims = 1))
+        # The burst peaks 0.689 s in, at 1516.5 MHz.
+        @test argmax(ts) == 690
+        @test maximum(ts) == 84
 
-            dedispersed = RollingDedispersion.rolldd(
-                data;
-                fₕ=fₕ,
-                Δf=Δf,
-                δt=δt,
-                dm=dm,
-            )
+        @test dedispersed == rolldd(data, fₕ, Δf, δt, dm)
+        @test dedispersed == rolldd(data, RollPlan(fₕ, Δf, 96, δt, dm))
+        @test dedispersed == reference(data, fₕ, Δf, δt, dm)
 
-            nt = size(dedispersed, 2)
-            t = range(0.0, nt * δt, nt)
-            ts = sum(Float64, dedispersed, dims=1)'[:, 1]
-
-            @test argmax(ts) == 3898
-            @test maximum(ts) ≈ 28366.0
-            @test t[argmax(ts)] ≈ 5.0 atol = 0.25
-
-            @test dedispersed == rolldd(data, fₕ, Δf, δt, dm)
-            @test dedispersed == reference(data, fₕ, Δf, δt, dm)
-
-            out = similar(data)
-            @test rolldd!(out, data; fₕ=fₕ, Δf=Δf, δt=δt, dm=dm) === out
-            @test out == dedispersed
-            rolldd!(out, data, fₕ, Δf, δt, dm)
-            @test (@allocated rolldd!(out, data, fₕ, Δf, δt, dm)) < 16 * 1024
-        end
+        out = similar(data)
+        @test rolldd!(out, data; fₕ = fₕ, Δf = Δf, δt = δt, dm = dm) === out
+        @test out == dedispersed
+        rolldd!(out, data, fₕ, Δf, δt, dm)
+        @test (@allocated rolldd!(out, data, fₕ, Δf, δt, dm)) < 16 * 1024
     end
 
     @testset "Plans" begin
@@ -88,14 +76,11 @@ end
         @test rolldd!(J; fₕ=1500.0, Δf=400.0, δt=1e-3, dm=dm) == expected
     end
 
-    @testset "In place, simulated FRB" begin
-        open(joinpath(@__DIR__, "data", "frb.fil")) do s
-            seek(s, 360)
-            data = reshape(Array{UInt8}(read(s)), 128, :)
-            p = (498.4375, 200.0, 1.31072e-3, 1000.0)
-            expected = rolldd(data, p...)
-            @test rolldd!(copy(data), p...) == expected
-        end
+    @testset "In place, FRB 010724" begin
+        data = lorimer()
+        p = (1516.5, 288.0, 1e-3, 375.0)
+        expected = rolldd(data, p...)
+        @test rolldd!(copy(data), p...) == expected
     end
 
     @testset "Argument checks" begin

@@ -34,24 +34,23 @@ Each function accepts them either as keywords or, in this order, as positional a
 ```julia
 using RollingDedispersion
 
-# Read the data from a filterbank file, skipping its 360-byte header.
-data = open("frb.fil") do f
-    seek(f, 360)
-    reshape(read(f), 128, :)
-end
+# Read the data from a filterbank file, skipping its header: here, the 2000
+# samples of 96 channels of the Lorimer burst, in test/data.
+data = read("frb010724.fil")
+data = reshape(data[end-96*2000+1:end], 96, :)
 
 # Out of place: returns a new, dedispersed dynamic spectrum.
-dedispersed = rolldd(data; fₕ=498.4375, Δf=200.0, δt=1.31072e-3, dm=1000.0)
+dedispersed = rolldd(data; fₕ=1516.5, Δf=288.0, δt=1e-3, dm=375.0)
 
 # The same, with positional arguments.
-dedispersed = rolldd(data, 498.4375, 200.0, 1.31072e-3, 1000.0)
+dedispersed = rolldd(data, 1516.5, 288.0, 1e-3, 375.0)
 
 # Into an existing array, so that repeated calls do not allocate.
 out = similar(data)
-rolldd!(out, data; fₕ=498.4375, Δf=200.0, δt=1.31072e-3, dm=1000.0)
+rolldd!(out, data; fₕ=1516.5, Δf=288.0, δt=1e-3, dm=375.0)
 
 # In place: overwrites `data` with the dedispersed dynamic spectrum.
-rolldd!(data; fₕ=498.4375, Δf=200.0, δt=1.31072e-3, dm=1000.0)
+rolldd!(data; fₕ=1516.5, Δf=288.0, δt=1e-3, dm=375.0)
 
 # Sum over frequency to get the dedispersed time series.
 ts = vec(sum(Float64, dedispersed; dims=1))
@@ -60,7 +59,7 @@ ts = vec(sum(Float64, dedispersed; dims=1))
 To dedisperse many dynamic spectra with the same parameters, compute the delays once, in a `RollPlan`, as in the sibling packages:
 
 ```julia
-plan = RollPlan(498.4375, 200.0, 128, 1.31072e-3, 1000.0)  # fₕ, Δf, nf, δt, dm
+plan = RollPlan(1516.5, 288.0, 96, 1e-3, 375.0)  # fₕ, Δf, nf, δt, dm
 dedispersed = rolldd(data, plan)
 rolldd!(out, data, plan)
 rolldd!(data, plan)
@@ -72,13 +71,30 @@ All functions are multithreaded. To use more than one thread, start Julia with, 
 
 ## Example
 
-Here is an example, obtained via `RollingDedispersion.jl`, from 30 seconds of simulated FRB data. The FRB has a DM of 1000 pc cm$^{-3}$, and an arrival time of 5 seconds:
+Here is the dynamic spectrum of **FRB 010724**, the [**Lorimer burst**](https://doi.org/10.1126/science.1147532), dedispersed by `RollingDedispersion.jl` at its DM of 375 pc cm$^{-3}$. Each channel has had its mean taken out, and the 1-bit samples are averaged over 8 channels and 2 samples, zoomed in on the 0.2 s around the burst:
 
 <br/>
 
-![Plot: Example dedispersed data via RollingDedispersion.jl](./assets/example.png)
+![Plot: Dedispersed dynamic spectrum of FRB 010724 via RollingDedispersion.jl](./assets/frb010724_rolldd.png)
 
-The simulation was carried out using the [**`simulateSearch`**](https://bitbucket.csiro.au/projects/PSRSOFT/repos/simulatesearch/browse) library, and is included in this package as a part of its testing suite [**here**](./test/data/frb.fil).
+The data are 2 seconds around the burst from beam 7 of the Parkes multibeam receiver, which recorded 96 channels of 3 MHz, from 1230 to 1518 MHz, with 1-bit samples every millisecond. The burst saturated the digitisers in beam 6, the brightest, so beam 7 is used instead. The data come from the [**Parkes archival FRB data**](https://dmc.datacentral.org.au/dataset/parkes-frbs-archival-data) released by Evan Keane, and are included in this package, whose tests also run on them, as a SIGPROC filterbank file [**here**](./test/data/frb010724.fil):
+
+```julia
+using RollingDedispersion
+
+# Skip the SIGPROC header: the data are 2000 samples of 96 8-bit channels.
+data = read("test/data/frb010724.fil")
+I = reshape(data[end-96*2000+1:end], 96, :)
+I′ = rolldd(I, 1516.5, 288.0, 1e-3, 375.0)        # the dedispersed dynamic spectrum
+ts = vec(sum(Int, I′; dims = 1))                   # its time series, peaking 0.689 s in
+```
+
+The plot can be made again with [**this script**](./scripts/plot/plot_example.jl):
+
+```bash
+julia --project=scripts/plot -e 'using Pkg; Pkg.instantiate()'
+julia --project=scripts/plot scripts/plot/plot_example.jl
+```
 
 </div>
 
