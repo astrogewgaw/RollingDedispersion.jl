@@ -1,7 +1,7 @@
 name = "RollingDedispersion"
 uuid = "de1a5888-936f-4c73-9525-49a60d2dc87e"
 authors = ["Ujjwal Panda <ujjwalpanda97@gmail.com> and contributors"]
-version = "0.2.0"
+version = "0.1.0"
 
 [deps]
 DedispersionBase = "147ac7aa-d35f-48be-b111-6f33f80b9107"
