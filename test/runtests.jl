@@ -1,5 +1,6 @@
 using Test
 using RollingDedispersion
+using TimeDomainData
 
 # Reference implementation: the original row-by-row `circshift`.
 function reference(I, fₕ, Δf, δt, dm)
@@ -23,7 +24,7 @@ lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*200
         data = lorimer()
         fₕ, Δf, δt, dm = 1516.5, 288.0, 1e-3, 375.0
 
-        dedispersed = rolldd(data; fₕ = fₕ, Δf = Δf, δt = δt, dm = dm)
+        dedispersed = rolldd(data, fₕ, Δf, δt, dm)
         ts = vec(sum(Int, dedispersed; dims = 1))
         # The burst peaks 0.689 s in, at 1516.5 MHz.
         @test argmax(ts) == 690
@@ -34,7 +35,7 @@ lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*200
         @test dedispersed == reference(data, fₕ, Δf, δt, dm)
 
         out = similar(data)
-        @test rolldd!(out, data; fₕ = fₕ, Δf = Δf, δt = δt, dm = dm) === out
+        @test rolldd!(out, data, fₕ, Δf, δt, dm) === out
         @test out == dedispersed
         rolldd!(out, data, fₕ, Δf, δt, dm)
         @test (@allocated rolldd!(out, data, fₕ, Δf, δt, dm)) < 16 * 1024
@@ -73,7 +74,7 @@ lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*200
         @test rolldd!(J, 1500.0, 400.0, 1e-3, dm) === J
         @test J == expected
         J = copy(I)
-        @test rolldd!(J; fₕ=1500.0, Δf=400.0, δt=1e-3, dm=dm) == expected
+        @test rolldd!(J, 1500.0, 400.0, 1e-3, dm) == expected
     end
 
     @testset "In place, FRB 010724" begin
@@ -87,5 +88,45 @@ lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*200
         I = rand(Float32, 8, 16)
         @test_throws DimensionMismatch rolldd!(similar(I, 8, 15), I, 1500.0, 400.0, 1e-3, 10.0)
         @test_throws ArgumentError rolldd!(I, I, 1500.0, 400.0, 1e-3, 10.0)
+    end
+
+    @testset "TimeDomainData" begin
+        I = lorimer()
+        spec = DynamicSpectrum(I; fch1=1516.5, foff=-3.0, tsamp=1e-3, tstart=52133.0,
+                               info=ObservationInfo(source="FRB 010724"))
+        @test RollPlan(spec, 375.0).delays == RollPlan(1516.5, 288.0, 96, 1e-3, 375.0).delays
+
+        r = rolldd(spec, 375.0)
+        @test r isa DynamicSpectrum{UInt8}
+        @test parent(r) == rolldd(I, 1516.5, 288.0, 1e-3, 375.0)
+        @test (dm(r), reffreq(r), r.fch1, r.foff) == (375.0, 1516.5, 1516.5, -3.0)
+        @test (sampletime(r), starttime(r), source(r)) == (1e-3, 52133.0, "FRB 010724")
+        @test argmax(timeseries(r)) == 690
+        @test parent(rolldd(spec, RollPlan(spec, 375.0))) == parent(r)
+
+        # DMs add up, as long as the reference frequency is the same.
+        @test dm(rolldd(rolldd(spec, 200.0), 175.0)) == 375.0
+        other = DynamicSpectrum(I; fch1=1516.5, foff=-3.0, tsamp=1e-3, dm=10, fref=1400)
+        @test_throws ArgumentError rolldd(other, 5.0)
+        K = copy(I)
+        @test_throws ArgumentError rolldd!(DynamicSpectrum(K; fch1=1516.5, foff=-3.0, tsamp=1e-3, dm=10,
+                                                           fref=1400), 5.0)
+        @test K == I                                    # refused before overwriting
+
+        # A band stored lowest frequency first gives the same result, in its own order.
+        up = DynamicSpectrum(reverse(I; dims=1); fch1=1231.5, foff=3.0, tsamp=1e-3)
+        ru = rolldd(up, 375.0)
+        @test (ru.fch1, ru.foff, reffreq(ru)) == (1231.5, 3.0, 1516.5)
+        @test parent(ru) == reverse(parent(r); dims=1)
+
+        # In place: the data are overwritten, and the returned spectrum says so.
+        J = copy(I)
+        s = DynamicSpectrum(J; fch1=1516.5, foff=-3.0, tsamp=1e-3)
+        r! = rolldd!(s, 375.0)
+        @test parent(r!) === J && J == parent(r)
+        @test dm(r!) == 375.0 && dm(s) == 0.0
+        J = reverse(I; dims=1)
+        rolldd!(DynamicSpectrum(J; fch1=1231.5, foff=3.0, tsamp=1e-3), 375.0)
+        @test J == parent(ru)
     end
 end

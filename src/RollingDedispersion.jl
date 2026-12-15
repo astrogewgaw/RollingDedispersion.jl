@@ -1,8 +1,10 @@
 module RollingDedispersion
 
-export RollPlan, rolldd, rolldd!
+using DedispersionBase: KDM as 𝓓, chanfreq, checkband
+using TimeDomainData: DynamicSpectrum, bandwidth, descending, fhigh, info, nchans, reffreq,
+    sampletime, starttime
 
-const 𝓓 = 4.1488064239e3
+export RollPlan, rolldd, rolldd!
 
 """
     RollPlan(fₕ, Δf, nf, δt, dm)
@@ -21,9 +23,10 @@ struct RollPlan
 end
 
 function RollPlan(fₕ::Real, Δf::Real, nf::Integer, δt::Real, dm::Real)
+    checkband(fₕ, Δf, nf, δt)
     c = 𝓓 * dm / δt
     h = inv(fₕ)^2
-    RollPlan(nf, dm, [round(Int, c * (inv(fₕ - ((i - 1) * Δf / nf))^2 - h)) for i ∈ 1:nf])
+    RollPlan(nf, dm, [round(Int, c * (inv(chanfreq(fₕ, Δf, nf, i))^2 - h)) for i ∈ 1:nf])
 end
 
 Base.show(io::IO, plan::RollPlan) =
@@ -58,7 +61,6 @@ end
 """
     rolldd!(I′, I, plan::RollPlan)
     rolldd!(I′, I, fₕ, Δf, δt, dm)
-    rolldd!(I′, I; fₕ, Δf, δt, dm)
 
 Dedisperse the dynamic spectrum `I` (channels × time, highest frequency first)
 into `I′`, circularly shifting each channel by its dispersion delay. Returns `I′`.
@@ -68,7 +70,7 @@ function rolldd!(I′::AbstractMatrix, I::AbstractMatrix, plan::RollPlan)
     I′ === I && throw(ArgumentError("rolldd! cannot work in place: pass a separate output array"))
     Base.require_one_based_indexing(I′, I)
     checkplan(I, plan)
-    nf, nt = size(I)
+    nt = size(I, 2)
     ξ = delays(plan, nt)
     n = Threads.nthreads()
     if n == 1 || length(I) < 1 << 16
@@ -84,7 +86,6 @@ end
 
 rolldd!(I′::AbstractMatrix, I::AbstractMatrix, fₕ, Δf, δt, dm) =
     rolldd!(I′, I, RollPlan(fₕ, Δf, size(I, 1), δt, dm))
-rolldd!(I′::AbstractMatrix, I::AbstractMatrix; fₕ, Δf, δt, dm) = rolldd!(I′, I, fₕ, Δf, δt, dm)
 
 # In-place kernel for the channels `rows`. Output column `t` reads column
 # `t + ξᵢ`, which lies ahead of `t` and so has not been overwritten yet, unless
@@ -102,7 +103,6 @@ end
 """
     rolldd!(I, plan::RollPlan)
     rolldd!(I, fₕ, Δf, δt, dm)
-    rolldd!(I; fₕ, Δf, δt, dm)
 
 Dedisperse the dynamic spectrum `I` in place. Returns `I`.
 
@@ -130,17 +130,16 @@ function rolldd!(I::AbstractMatrix, plan::RollPlan)
 end
 
 rolldd!(I::AbstractMatrix, fₕ, Δf, δt, dm) = rolldd!(I, RollPlan(fₕ, Δf, size(I, 1), δt, dm))
-rolldd!(I::AbstractMatrix; fₕ, Δf, δt, dm) = rolldd!(I, fₕ, Δf, δt, dm)
 
 """
     rolldd(I, plan::RollPlan)
     rolldd(I, fₕ, Δf, δt, dm)
-    rolldd(I; fₕ, Δf, δt, dm)
 
 Out-of-place version of [`rolldd!`](@ref).
 """
 rolldd(I::AbstractMatrix, plan::RollPlan) = rolldd!(similar(I), I, plan)
 rolldd(I::AbstractMatrix, fₕ, Δf, δt, dm) = rolldd!(similar(I), I, fₕ, Δf, δt, dm)
-rolldd(I::AbstractMatrix; fₕ, Δf, δt, dm) = rolldd(I, fₕ, Δf, δt, dm)
+
+include("timedomain.jl")
 
 end

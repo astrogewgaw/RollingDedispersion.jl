@@ -1,7 +1,17 @@
 name = "RollingDedispersion"
 uuid = "de1a5888-936f-4c73-9525-49a60d2dc87e"
 authors = ["Ujjwal Panda <ujjwalpanda97@gmail.com> and contributors"]
-version = "0.1.0"
+version = "0.2.0"
+
+[deps]
+DedispersionBase = "147ac7aa-d35f-48be-b111-6f33f80b9107"
+TimeDomainData = "05de5e89-5509-4d12-b219-f9b67abd371d"
+
+[sources]
+DedispersionBase = {path = "../DedispersionBase"}
+TimeDomainData = {path = "../TimeDomainData"}
 
 [compat]
-julia = "1.9"
+DedispersionBase = "0.1"
+TimeDomainData = "0.1"
+julia = "1.10"

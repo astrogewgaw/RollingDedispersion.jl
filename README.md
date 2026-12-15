@@ -39,18 +39,16 @@ using RollingDedispersion
 data = read("frb010724.fil")
 data = reshape(data[end-96*2000+1:end], 96, :)
 
-# Out of place: returns a new, dedispersed dynamic spectrum.
-dedispersed = rolldd(data; fₕ=1516.5, Δf=288.0, δt=1e-3, dm=375.0)
-
-# The same, with positional arguments.
+# Out of place: returns a new, dedispersed dynamic spectrum. The arguments are
+# fₕ (MHz), Δf (MHz), δt (s) and the DM, as in every *Dedispersion.jl package.
 dedispersed = rolldd(data, 1516.5, 288.0, 1e-3, 375.0)
 
 # Into an existing array, so that repeated calls do not allocate.
 out = similar(data)
-rolldd!(out, data; fₕ=1516.5, Δf=288.0, δt=1e-3, dm=375.0)
+rolldd!(out, data, 1516.5, 288.0, 1e-3, 375.0)
 
 # In place: overwrites `data` with the dedispersed dynamic spectrum.
-rolldd!(data; fₕ=1516.5, Δf=288.0, δt=1e-3, dm=375.0)
+rolldd!(data, 1516.5, 288.0, 1e-3, 375.0)
 
 # Sum over frequency to get the dedispersed time series.
 ts = vec(sum(Float64, dedispersed; dims=1))
