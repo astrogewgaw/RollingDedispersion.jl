@@ -1,8 +1,16 @@
 module RollingDedispersion
 
 using DedispersionBase: KDM as 𝓓, chanfreq, checkband
-using TimeDomainRadioData: DynamicSpectrum, bandwidth, descending, fhigh, info, nchans, reffreq,
-    sampletime, starttime
+using TimeDomainRadioData:
+    DynamicSpectrum,
+    bandwidth,
+    descending,
+    fhigh,
+    info,
+    nchans,
+    reffreq,
+    sampletime,
+    starttime
 
 export RollPlan, rolldd, rolldd!
 
@@ -26,11 +34,23 @@ function RollPlan(fₕ::Real, Δf::Real, nf::Integer, δt::Real, dm::Real)
     checkband(fₕ, Δf, nf, δt)
     c = 𝓓 * dm / δt
     h = inv(fₕ)^2
-    RollPlan(nf, dm, [round(Int, c * (inv(chanfreq(fₕ, Δf, nf, i))^2 - h)) for i ∈ 1:nf])
+    return RollPlan(
+        nf, dm, [round(Int, c * (inv(chanfreq(fₕ, Δf, nf, i))^2 - h)) for i in 1:nf]
+    )
 end
 
-Base.show(io::IO, plan::RollPlan) =
-    print(io, "RollPlan(", plan.nf, " channels, DM ", plan.dm, ", delays up to ", maximum(plan.delays; init=0), ")")
+function Base.show(io::IO, plan::RollPlan)
+    return print(
+        io,
+        "RollPlan(",
+        plan.nf,
+        " channels, DM ",
+        plan.dm,
+        ", delays up to ",
+        maximum(plan.delays; init = 0),
+        ")",
+    )
+end
 
 """
     delays(plan, nt)
@@ -38,11 +58,11 @@ Base.show(io::IO, plan::RollPlan) =
 Per-channel dispersion delays of `plan`, in samples, reduced modulo `nt`.
 """
 function delays(plan::RollPlan, nt)
-    [mod(ξ, nt) for ξ ∈ plan.delays]
+    return [mod(ξ, nt) for ξ in plan.delays]
 end
 
 function checkplan(I, plan::RollPlan)
-    size(I, 1) == plan.nf ||
+    return size(I, 1) == plan.nf ||
         throw(DimensionMismatch("input has $(size(I, 1)) channels, the plan $(plan.nf)"))
 end
 
@@ -51,7 +71,7 @@ end
 # threads ever write to the same cache line.
 function _rolldd!(I′, I, ξ, cols)
     nt = size(I, 2)
-    @inbounds for t ∈ cols, i ∈ axes(I, 1)
+    return @inbounds for t in cols, i in axes(I, 1)
         s = t + ξ[i]
         s > nt && (s -= nt)
         I′[i, t] = I[i, s]
@@ -66,8 +86,10 @@ Dedisperse the dynamic spectrum `I` (channels × time, highest frequency first)
 into `I′`, circularly shifting each channel by its dispersion delay. Returns `I′`.
 """
 function rolldd!(I′::AbstractMatrix, I::AbstractMatrix, plan::RollPlan)
-    size(I′) == size(I) || throw(DimensionMismatch("output size $(size(I′)) ≠ input size $(size(I))"))
-    I′ === I && throw(ArgumentError("rolldd! cannot work in place: pass a separate output array"))
+    size(I′) == size(I) ||
+        throw(DimensionMismatch("output size $(size(I′)) ≠ input size $(size(I))"))
+    I′ === I &&
+        throw(ArgumentError("rolldd! cannot work in place: pass a separate output array"))
     Base.require_one_based_indexing(I′, I)
     checkplan(I, plan)
     nt = size(I, 2)
@@ -77,15 +99,16 @@ function rolldd!(I′::AbstractMatrix, I::AbstractMatrix, plan::RollPlan)
         _rolldd!(I′, I, ξ, 1:nt)
     else
         c = cld(nt, n)
-        Threads.@threads :static for k ∈ 1:cld(nt, c)
-            _rolldd!(I′, I, ξ, ((k-1)*c+1):min(k * c, nt))
+        Threads.@threads :static for k in 1:cld(nt, c)
+            _rolldd!(I′, I, ξ, ((k - 1) * c + 1):min(k * c, nt))
         end
     end
-    I′
+    return I′
 end
 
-rolldd!(I′::AbstractMatrix, I::AbstractMatrix, fₕ, Δf, δt, dm) =
-    rolldd!(I′, I, RollPlan(fₕ, Δf, size(I, 1), δt, dm))
+function rolldd!(I′::AbstractMatrix, I::AbstractMatrix, fₕ, Δf, δt, dm)
+    return rolldd!(I′, I, RollPlan(fₕ, Δf, size(I, 1), δt, dm))
+end
 
 # In-place kernel for the channels `rows`. Output column `t` reads column
 # `t + ξᵢ`, which lies ahead of `t` and so has not been overwritten yet, unless
@@ -94,9 +117,9 @@ rolldd!(I′::AbstractMatrix, I::AbstractMatrix, fₕ, Δf, δt, dm) =
 # of channels, so they never read what another thread has written.
 function _rolldd_inplace!(I, ξ, S, rows)
     nt = size(I, 2)
-    @inbounds for t ∈ 1:nt, i ∈ rows
+    return @inbounds for t in 1:nt, i in rows
         s = t + ξ[i]
-        I[i, t] = s ≤ nt ? I[i, s] : S[i, s-nt]
+        I[i, t] = s ≤ nt ? I[i, s] : S[i, s - nt]
     end
 end
 
@@ -114,7 +137,7 @@ function rolldd!(I::AbstractMatrix, plan::RollPlan)
     checkplan(I, plan)
     nf, nt = size(I)
     ξ = delays(plan, nt)
-    K = maximum(ξ; init=0)
+    K = maximum(ξ; init = 0)
     K == 0 && return I
     S = I[:, 1:K]
     n = Threads.nthreads()
@@ -122,14 +145,16 @@ function rolldd!(I::AbstractMatrix, plan::RollPlan)
         _rolldd_inplace!(I, ξ, S, 1:nf)
     else
         w = cld(nf, n)
-        Threads.@threads :static for k ∈ 1:cld(nf, w)
-            _rolldd_inplace!(I, ξ, S, ((k-1)*w+1):min(k * w, nf))
+        Threads.@threads :static for k in 1:cld(nf, w)
+            _rolldd_inplace!(I, ξ, S, ((k - 1) * w + 1):min(k * w, nf))
         end
     end
-    I
+    return I
 end
 
-rolldd!(I::AbstractMatrix, fₕ, Δf, δt, dm) = rolldd!(I, RollPlan(fₕ, Δf, size(I, 1), δt, dm))
+function rolldd!(I::AbstractMatrix, fₕ, Δf, δt, dm)
+    return rolldd!(I, RollPlan(fₕ, Δf, size(I, 1), δt, dm))
+end
 
 """
     rolldd(I, plan::RollPlan)

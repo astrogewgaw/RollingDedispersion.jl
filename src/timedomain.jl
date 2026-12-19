@@ -10,18 +10,37 @@
 
 A [`RollPlan`](@ref) for the channels and sampling time of `spec`.
 """
-RollPlan(spec::DynamicSpectrum, dm::Real) =
-    RollPlan(fhigh(spec), bandwidth(spec), nchans(spec), sampletime(spec), dm)
+function RollPlan(spec::DynamicSpectrum, dm::Real)
+    return RollPlan(
+        fhigh(spec), bandwidth(spec), nchans(spec), sampletime(spec), dm
+    )
+end
 
-highfirst(A::AbstractMatrix, spec::DynamicSpectrum) = spec.foff < 0 ? A : view(A, size(A, 1):-1:1, :)
+function highfirst(A::AbstractMatrix, spec::DynamicSpectrum)
+    return spec.foff < 0 ? A : view(A, size(A, 1):-1:1, :)
+end
 
 function rolled(data, spec::DynamicSpectrum, plan::RollPlan)
     fₕ = fhigh(spec)
-    spec.dm == 0 || reffreq(spec) == fₕ || throw(ArgumentError(
-        "spec is already dedispersed, referenced to $(reffreq(spec)) MHz: rolling it, referenced " *
-        "to $fₕ MHz, would mix the two"))
-    DynamicSpectrum(data, spec.fch1, spec.foff, sampletime(spec), starttime(spec),
-                    spec.dm + plan.dm, info(spec), fₕ)
+    spec.dm == 0 ||
+        reffreq(spec) == fₕ ||
+        throw(
+        ArgumentError(
+            "spec is already dedispersed, referenced to $(reffreq(spec)) MHz: rolling " *
+                "it, referenced " *
+                "to $fₕ MHz, would mix the two",
+        ),
+    )
+    return DynamicSpectrum(
+        data,
+        spec.fch1,
+        spec.foff,
+        sampletime(spec),
+        starttime(spec),
+        spec.dm + plan.dm,
+        info(spec),
+        fₕ,
+    )
 end
 
 """
@@ -38,7 +57,7 @@ rolldd(spec::DynamicSpectrum, dm::Real) = rolldd(spec, RollPlan(spec, dm))
 function rolldd(spec::DynamicSpectrum, plan::RollPlan)
     out = similar(parent(spec))
     rolldd!(highfirst(out, spec), parent(descending(spec)), plan)
-    rolled(out, spec, plan)
+    return rolled(out, spec, plan)
 end
 
 """
@@ -54,5 +73,5 @@ rolldd!(spec::DynamicSpectrum, dm::Real) = rolldd!(spec, RollPlan(spec, dm))
 function rolldd!(spec::DynamicSpectrum, plan::RollPlan)
     out = rolled(parent(spec), spec, plan)       # check before overwriting
     rolldd!(parent(descending(spec)), plan)
-    out
+    return out
 end
