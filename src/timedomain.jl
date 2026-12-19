@@ -1,4 +1,4 @@
-# Methods on TimeDomainData's `DynamicSpectrum`, which carries its own
+# Methods on TimeDomainRadioData's `DynamicSpectrum`, which carries its own
 # frequencies and sampling time. The channels are worked on highest frequency
 # first, through a reversed view when `spec` stores them the other way, and the
 # result keeps the storage order of `spec`. Delays are relative to the highest

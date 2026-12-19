@@ -1,7 +1,7 @@
 module RollingDedispersion
 
 using DedispersionBase: KDM as 𝓓, chanfreq, checkband
-using TimeDomainData: DynamicSpectrum, bandwidth, descending, fhigh, info, nchans, reffreq,
+using TimeDomainRadioData: DynamicSpectrum, bandwidth, descending, fhigh, info, nchans, reffreq,
     sampletime, starttime
 
 export RollPlan, rolldd, rolldd!

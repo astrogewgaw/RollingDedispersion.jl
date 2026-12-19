@@ -33,7 +33,7 @@ uuid = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 version = "1.11.0"
 
 [[deps.RollingDedispersion]]
-deps = ["TimeDomainData"]
+deps = ["TimeDomainRadioData"]
 path = ".."
 uuid = "de1a5888-936f-4c73-9525-49a60d2dc87e"
 version = "0.1.1"
@@ -55,7 +55,7 @@ deps = ["InteractiveUtils", "Logging", "Random", "Serialization"]
 uuid = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 version = "1.11.0"
 
-[[deps.TimeDomainData]]
-path = "../../TimeDomainData"
+[[deps.TimeDomainRadioData]]
+path = "../../TimeDomainRadioData"
 uuid = "05de5e89-5509-4d12-b219-f9b67abd371d"
 version = "0.1.0"

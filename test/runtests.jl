@@ -1,6 +1,6 @@
 using Test
 using RollingDedispersion
-using TimeDomainData
+using TimeDomainRadioData
 
 # Reference implementation: the original row-by-row `circshift`.
 function reference(I, fₕ, Δf, δt, dm)
@@ -90,7 +90,7 @@ lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*200
         @test_throws ArgumentError rolldd!(I, I, 1500.0, 400.0, 1e-3, 10.0)
     end
 
-    @testset "TimeDomainData" begin
+    @testset "TimeDomainRadioData" begin
         I = lorimer()
         spec = DynamicSpectrum(I; fch1=1516.5, foff=-3.0, tsamp=1e-3, tstart=52133.0,
                                info=ObservationInfo(source="FRB 010724"))

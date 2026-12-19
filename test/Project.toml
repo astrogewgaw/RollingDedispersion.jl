@@ -2,11 +2,11 @@
 Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
 RollingDedispersion = "de1a5888-936f-4c73-9525-49a60d2dc87e"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
-TimeDomainData = "05de5e89-5509-4d12-b219-f9b67abd371d"
+TimeDomainRadioData = "05de5e89-5509-4d12-b219-f9b67abd371d"
 
 [sources]
 RollingDedispersion = {path = ".."}
-TimeDomainData = {path = "../../TimeDomainData"}
+TimeDomainRadioData = {path = "../../TimeDomainRadioData"}
 
 [compat]
 Aqua = "0.8"
